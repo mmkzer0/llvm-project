@@ -607,6 +607,15 @@ def TuningSlowIndirectCall : SubtargetFeature<"slow-indirect-call",
                                      "Indirect calls from memory are slow",
                                      [], InlineIgnore>;
 
+// On some processors (e.g., AMD Zen 4), folding a base+index memory operand
+// into widening multiply instructions (MUL/IMUL/MULX) creates a 3-register
+// source macro-op that cracks and saturates the dedicated multiply scheduler
+// queue (SCH1). Prefer an explicit load + register multiply under OptForSpeed.
+def TuningSlowIndexedMul : SubtargetFeature<"slow-indexed-mul",
+                                     "SlowIndexedMul", "true",
+                                     "Widening multiplies with base+index memory operands are slow",
+                                     [], InlineIgnore>;
+
 // True if the LEA instruction inputs have to be ready at address generation
 // (AG) time.
 def TuningLEAUsesAG : SubtargetFeature<"lea-uses-ag", "LeaUsesAG", "true",
@@ -1783,7 +1792,8 @@ def ProcessorFeatures {
   list<SubtargetFeature> ZN4AdditionalTuning = [TuningFastDPWSSD,
                                                 TuningSlowVecCompressStore,
                                                 TuningCOMPRESSFalseDeps,
-                                                TuningEXPANDFalseDeps];
+                                                TuningEXPANDFalseDeps,
+                                                TuningSlowIndexedMul];
   list<SubtargetFeature> ZN4Tuning =
     !listremove(!listconcat(ZN3Tuning, ZN4AdditionalTuning),
                 [TuningSlowVecMaskStore]);
@@ -1808,7 +1818,8 @@ def ProcessorFeatures {
                                                 TuningTZCNTFalseDeps,
                                                 TuningBLSFalseDeps
                                                 ];
-  list<SubtargetFeature> ZN5RemoveTuning = [TuningSlowVecCompressStore];
+  list<SubtargetFeature> ZN5RemoveTuning = [TuningSlowVecCompressStore,
+                                            TuningSlowIndexedMul];
   list<SubtargetFeature> ZN5Tuning =
     !listremove(!listconcat(ZN4Tuning, ZN5AdditionalTuning), ZN5RemoveTuning);
   list<SubtargetFeature> ZN5AdditionalFeatures = [FeatureMOVDIRI,

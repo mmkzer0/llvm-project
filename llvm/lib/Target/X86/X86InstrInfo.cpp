@@ -7765,6 +7765,23 @@ MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
       (Opc == X86::PUSH16r || Opc == X86::PUSH32r || Opc == X86::PUSH64r))
     return nullptr;
 
+  // Avoid folding base+index memory operands into widening multiplies on CPUs
+  // where 3-register-source folded multiplies crack and stall the multiply
+  // scheduler, unless optimizing for size.
+  if (Subtarget.slowIndexedMul() && !MF.getFunction().hasOptSize() &&
+      MOs.size() == X86::AddrNumOperands &&
+      (Opc == X86::MUL32r || Opc == X86::MUL64r || Opc == X86::IMUL32r ||
+       Opc == X86::IMUL64r || Opc == X86::MULX32rr || Opc == X86::MULX64rr ||
+       Opc == X86::MULX32rr_EVEX || Opc == X86::MULX64rr_EVEX ||
+       Opc == X86::MULX32Hrr || Opc == X86::MULX64Hrr)) {
+    const MachineOperand &BaseOp = MOs[X86::AddrBaseReg];
+    const MachineOperand &IndexOp = MOs[X86::AddrIndexReg];
+    bool HasBase = !BaseOp.isReg() || BaseOp.getReg() != X86::NoRegister;
+    bool HasIndex = IndexOp.isReg() && IndexOp.getReg() != X86::NoRegister;
+    if (HasBase && HasIndex)
+      return nullptr;
+  }
+
   // Avoid partial and undef register update stalls unless optimizing for size.
   if (!MF.getFunction().hasOptSize() &&
       (hasPartialRegUpdate(Opc, Subtarget, /*ForLoadFold*/ true) ||

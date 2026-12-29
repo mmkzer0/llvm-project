@@ -6309,10 +6309,23 @@ void X86DAGToDAGISel::Select(SDNode *Node) {
     }
 
     SDValue Tmp0, Tmp1, Tmp2, Tmp3, Tmp4;
-    bool foldedLoad = tryFoldLoad(Node, N1, Tmp0, Tmp1, Tmp2, Tmp3, Tmp4);
+    auto tryFoldMulLoad = [&](SDValue Op) {
+      if (!tryFoldLoad(Node, Op, Tmp0, Tmp1, Tmp2, Tmp3, Tmp4))
+        return false;
+      if (Subtarget->slowIndexedMul() && !CurDAG->shouldOptForSize()) {
+        auto HasLiveReg = [](SDValue V) {
+          auto *RN = dyn_cast<RegisterSDNode>(V);
+          return !RN || RN->getReg() != 0;
+        };
+        if (HasLiveReg(Tmp0) && HasLiveReg(Tmp2))
+          return false;
+      }
+      return true;
+    };
+    bool foldedLoad = tryFoldMulLoad(N1);
     // Multiply is commutative.
     if (!foldedLoad) {
-      foldedLoad = tryFoldLoad(Node, N0, Tmp0, Tmp1, Tmp2, Tmp3, Tmp4);
+      foldedLoad = tryFoldMulLoad(N0);
       if (foldedLoad)
         std::swap(N0, N1);
     }
